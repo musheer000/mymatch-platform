@@ -1,10 +1,12 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Check, Copy, Globe2, Heart, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
+import { Check, Copy, Eye, FileEdit, Globe2, Heart, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
 import { authApi, UserProfile } from "../api/authApi";
-import { IdentityType, profileApi, SavedWelcomeProfile } from "../api/profileApi";
+import { FullProfileData, IdentityType, profileApi, SavedWelcomeProfile } from "../api/profileApi";
 import AmbientMatchDiagrams from "../components/AmbientMatchDiagrams";
 import CountryFlag from "../components/CountryFlag";
 import CountryLandmarkBackdrop from "../components/CountryLandmarkBackdrop";
+import MatchStoryViewer from "../components/MatchStoryViewer";
+import StoryProfileForm from "../components/StoryProfileForm";
 import { COUNTRIES, CountryInfo } from "../data/countries";
 import { playPeacefulChime } from "../utils/peacefulSound";
 
@@ -18,6 +20,8 @@ type IdentityOption = {
   label: string;
   emoji: string;
 };
+
+type DashboardView = "card" | "form" | "preview";
 
 const IDENTITY_OPTIONS: IdentityOption[] = [
   { id: "MALE", label: "Male", emoji: "👨" },
@@ -40,18 +44,18 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
   const [selectedCountry, setSelectedCountry] = useState<CountryInfo>(COUNTRIES[0]);
 
   const [savedProfile, setSavedProfile] = useState<SavedWelcomeProfile | null>(null);
+  const [fullProfile, setFullProfile] = useState<FullProfileData | null>(null);
+  const [view, setView] = useState<DashboardView>("card");
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
   useEffect(() => {
-    profileApi
-      .getMyProfile()
-      .then((profile) => {
-        if (profile) {
-          setSavedProfile(profile);
-        }
+    Promise.all([profileApi.getMyProfile(), profileApi.getFullProfile()])
+      .then(([welcome, full]) => {
+        if (welcome) setSavedProfile(welcome);
+        if (full) setFullProfile(full);
       })
       .catch(() => {})
       .finally(() => setLoadingProfile(false));
@@ -126,7 +130,7 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
       </div>
 
       {!savedProfile ? (
-        /* Step 1: Smooth Onboarding Card (Name + Age + Emoji Identity + SVG Flag Country) */
+        /* Step 1: Smooth Onboarding Card */
         <div className="relative z-10 w-full max-w-[520px] chocolate-burgundy-card rounded-[30px] p-6 sm:p-9 animate-welcome-rise">
           <div className="flex items-center justify-between mb-5">
             <span className="font-display text-lg font-bold text-[#FFF7F3]">
@@ -265,6 +269,22 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
             </button>
           </form>
         </div>
+      ) : view === "form" ? (
+        <StoryProfileForm
+          welcome={savedProfile}
+          initialData={fullProfile}
+          onSaved={(saved) => {
+            setFullProfile(saved);
+            setView("preview");
+          }}
+          onCancel={() => setView("card")}
+        />
+      ) : view === "preview" && fullProfile ? (
+        <MatchStoryViewer
+          profile={fullProfile}
+          onEdit={() => setView("form")}
+          onBack={() => setView("card")}
+        />
       ) : (
         /* Step 2: Two Separate Animated Cards Side-by-Side (Welcome Card + Trust Ladder) */
         <div className="relative z-10 w-full max-w-[1140px] 3xl:max-w-[1320px] grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
@@ -315,7 +335,6 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
                 </div>
               </div>
 
-              {/* Member Details Row with Crisp SVG Flag */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="chocolate-well rounded-2xl border border-[#F3D9B1]/15 p-3.5">
                   <span className="block font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3D9B1]/70">
@@ -343,9 +362,31 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
                   <p className="mt-1.5 text-sm font-semibold text-[#F3D9B1]">{user.role}</p>
                 </div>
               </div>
+
+              {/* Action Buttons to Complete Story / Preview As Match */}
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => setView("form")}
+                  className="tactile-cta inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs sm:text-sm font-bold cursor-pointer"
+                >
+                  <FileEdit className="h-4 w-4" />
+                  {fullProfile ? "Edit My Story" : "Complete My Story"}
+                </button>
+                {fullProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setView("preview")}
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#F3D9B1]/30 bg-[#1C0A08]/80 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#FFF7F3] hover:bg-[#5E172C]/70 transition cursor-pointer"
+                  >
+                    <Eye className="h-4 w-4 text-[#F3D9B1]" />
+                    Preview As Match
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Unique Member ID Bar (Alphabet + Number + Character + Emoji) */}
+            {/* Unique Member ID Bar */}
             <div className="relative mt-6 chocolate-well rounded-2xl border border-[#F3D9B1]/25 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-[#F3D9B1]/80">

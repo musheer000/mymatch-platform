@@ -26,6 +26,24 @@ public class UserProfileEntity {
     @Column(name = "unique_member_id", length = 64, unique = true)
     private String uniqueMemberId;
 
+    @Column(name = "full_story_json", columnDefinition = "JSON")
+    private String fullStoryJson;
+
+    @Column(name = "privacy_controls_json", columnDefinition = "JSON")
+    private String privacyControlsJson;
+
+    @Column(name = "standing_photo", columnDefinition = "LONGTEXT")
+    private String standingPhoto;
+
+    @Column(name = "favorite_photos_json", columnDefinition = "JSON")
+    private String favoritePhotosJson;
+
+    @Column(name = "terms_accepted", nullable = false)
+    private boolean termsAccepted = false;
+
+    @Column(name = "terms_accepted_at")
+    private Instant termsAcceptedAt;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -47,4 +65,16 @@ public class UserProfileEntity {
     public void setCountryCode(String countryCode) { this.countryCode = countryCode; }
     public String getUniqueMemberId() { return uniqueMemberId; }
     public void setUniqueMemberId(String uniqueMemberId) { this.uniqueMemberId = uniqueMemberId; }
+    public String getFullStoryJson() { return fullStoryJson; }
+    public void setFullStoryJson(String fullStoryJson) { this.fullStoryJson = fullStoryJson; }
+    public String getPrivacyControlsJson() { return privacyControlsJson; }
+    public void setPrivacyControlsJson(String privacyControlsJson) { this.privacyControlsJson = privacyControlsJson; }
+    public String getStandingPhoto() { return standingPhoto; }
+    public void setStandingPhoto(String standingPhoto) { this.standingPhoto = standingPhoto; }
+    public String getFavoritePhotosJson() { return favoritePhotosJson; }
+    public void setFavoritePhotosJson(String favoritePhotosJson) { this.favoritePhotosJson = favoritePhotosJson; }
+    public boolean isTermsAccepted() { return termsAccepted; }
+    public void setTermsAccepted(boolean termsAccepted) { this.termsAccepted = termsAccepted; }
+    public Instant getTermsAcceptedAt() { return termsAcceptedAt; }
+    public void setTermsAcceptedAt(Instant termsAcceptedAt) { this.termsAcceptedAt = termsAcceptedAt; }
 }

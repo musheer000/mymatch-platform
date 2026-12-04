@@ -48,6 +48,12 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     identity_type VARCHAR(20),
     country_code VARCHAR(4),
     unique_member_id VARCHAR(64) UNIQUE,
+    full_story_json JSON,
+    privacy_controls_json JSON,
+    standing_photo LONGTEXT,
+    favorite_photos_json JSON,
+    terms_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+    terms_accepted_at TIMESTAMP NULL,
     bio VARCHAR(500),
     city VARCHAR(100),
     fashion_styles JSON,       -- e.g. ["minimalist", "streetwear"]
