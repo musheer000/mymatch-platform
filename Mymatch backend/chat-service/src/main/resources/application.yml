@@ -9,6 +9,11 @@ server:
 spring:
   application:
     name: chat-service
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:mysql}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:mymatch_db}?useSSL=true&sslMode=${MYSQL_SSL_MODE:VERIFY_IDENTITY}&allowPublicKeyRetrieval=false
     username: ${MYSQL_APP_USER}

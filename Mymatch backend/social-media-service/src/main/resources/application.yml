@@ -9,6 +9,11 @@ server:
 spring:
   application:
     name: social-media-service
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  threads:
+    virtual:
+      enabled: true
   servlet:
     multipart:
       max-file-size: 25MB
