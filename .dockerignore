@@ -1,0 +1,21 @@
+# Rule 02 & 14: Never bake secrets, git history, docs, or dev artifacts into images
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.pdf
+*.md
+docs/
+tests/
+k8s/
+.github/
+node_modules/
+**/node_modules/
+target/
+**/target/
+dist/
+**/dist/
+*.log
+*.bak
+*.swp

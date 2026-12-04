@@ -1,0 +1,162 @@
+name: MyMatch CI/CD Security & Delivery Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+jobs:
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  config-hardening-check:
+    name: Production Config Hardening Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify no .env committed and no debug flags in prod config
+        run: |
+          if git ls-files | grep -E "^\.env(\.|$)" | grep -v "\.env\.example"; then
+            echo "ERROR: .env file tracked in git!"
+            exit 1
+          fi
+          if grep -rnE "DEBUG\s*[:=]\s*true|show-sql\s*:\s*true" "Mymatch backend" --include="*prod*.yml"; then
+            echo "ERROR: Debug flag enabled in production config!"
+            exit 1
+          fi
+
+  backend-build:
+    name: Backend Java 21 Build (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs: [ secret-scan, config-hardening-check ]
+    strategy:
+      matrix:
+        service:
+          - api-gateway
+          - auth-service
+          - user-profile-service
+          - social-media-service
+          - matching-service
+          - chat-service
+          - notification-service
+    defaults:
+      run:
+        working-directory: "Mymatch backend/${{ matrix.service }}"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: "Mymatch backend/${{ matrix.service }}/pom.xml"
+      - name: Build & Package
+        run: mvn -B package -DskipTests
+
+  frontend-build-and-audit:
+    name: Frontend React TS Build & Audit
+    runs-on: ubuntu-latest
+    needs: [ secret-scan, config-hardening-check ]
+    defaults:
+      run:
+        working-directory: "Mymatch  Frontend"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: "Mymatch  Frontend/package-lock.json"
+      - name: Install dependencies
+        run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Typecheck & Build
+        run: npm run build
+      - name: Scan built bundle for leaked secret patterns
+        run: |
+          if grep -rEn "sk_live|AKIA|JWT_SECRET|PASSWORD_PEPPER" dist/; then
+            echo "ERROR: Secret pattern found in frontend build!"
+            exit 1
+          fi
+
+  container-build-scan-push:
+    name: Docker Build, Trivy Scan & GHCR Push (${{ matrix.service.name }})
+    runs-on: ubuntu-latest
+    needs: [ backend-build, frontend-build-and-audit ]
+    strategy:
+      matrix:
+        service:
+          - name: api-gateway
+            context: "Mymatch backend/api-gateway"
+          - name: auth-service
+            context: "Mymatch backend/auth-service"
+          - name: user-profile-service
+            context: "Mymatch backend/user-profile-service"
+          - name: social-media-service
+            context: "Mymatch backend/social-media-service"
+          - name: matching-service
+            context: "Mymatch backend/matching-service"
+          - name: chat-service
+            context: "Mymatch backend/chat-service"
+          - name: notification-service
+            context: "Mymatch backend/notification-service"
+          - name: frontend
+            context: "Mymatch  Frontend"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set lowercase image owner
+        id: meta
+        run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }} \
+            -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest \
+            "${{ matrix.service.context }}"
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+      - name: Push to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }}
+          docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest
+
+  k8s-validate:
+    name: Kubernetes Manifests Validation
+    runs-on: ubuntu-latest
+    needs: [ container-build-scan-push ]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate K8s YAML syntax
+        run: |
+          for f in k8s/*.yaml; do
+            python3 -c "import yaml; list(yaml.safe_load_all(open('$f')))"
+          done

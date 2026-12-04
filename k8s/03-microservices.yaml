@@ -1,0 +1,300 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-gateway
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: api-gateway
+          image: mymatch/api-gateway:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: api-gateway
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: auth-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: auth-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: auth-service
+          image: mymatch/auth-service:latest
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: auth-service
+  ports:
+    - port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-profile-service
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: user-profile-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: user-profile-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: user-profile-service
+          image: mymatch/user-profile-service:latest
+          ports:
+            - containerPort: 8082
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-profile-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: user-profile-service
+  ports:
+    - port: 8082
+      targetPort: 8082
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: social-media-service
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: social-media-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: social-media-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: social-media-service
+          image: mymatch/social-media-service:latest
+          ports:
+            - containerPort: 8083
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: social-media-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: social-media-service
+  ports:
+    - port: 8083
+      targetPort: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matching-service
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: matching-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: matching-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: matching-service
+          image: mymatch/matching-service:latest
+          ports:
+            - containerPort: 8084
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: matching-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: matching-service
+  ports:
+    - port: 8084
+      targetPort: 8084
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-service
+  namespace: mymatch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: chat-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: chat-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: chat-service
+          image: mymatch/chat-service:latest
+          ports:
+            - containerPort: 8085
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: chat-service
+  ports:
+    - port: 8085
+      targetPort: 8085
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: mymatch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification-service
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: notification-service
+        tier: backend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: notification-service
+          image: mymatch/notification-service:latest
+          ports:
+            - containerPort: 8086
+          envFrom:
+            - secretRef:
+                name: mymatch-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: mymatch
+spec:
+  type: ClusterIP
+  selector:
+    app: notification-service
+  ports:
+    - port: 8086
+      targetPort: 8086
