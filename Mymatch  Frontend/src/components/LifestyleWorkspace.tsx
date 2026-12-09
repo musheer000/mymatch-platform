@@ -3,9 +3,11 @@ import {
   Calendar,
   Check,
   Clock,
+  Compass,
   HeartHandshake,
   Image as ImageIcon,
   LayoutGrid,
+  Lock,
   MessageCircle,
   Palette,
   Send,
@@ -15,12 +17,14 @@ import {
   Sparkles,
   Video,
   Wand2,
+  X,
 } from "lucide-react";
 import {
   AiMatchInsight,
   ChatMessageItem,
   DailyPlanItem,
   DailyStoryItem,
+  DiscoverProfileItem,
   featuresApi,
   LifestylePinItem,
   MatchScoreItem,
@@ -32,7 +36,7 @@ interface LifestyleWorkspaceProps {
   onBack: () => void;
 }
 
-type HubTab = "board" | "routine" | "stories" | "matches" | "chat";
+type HubTab = "board" | "discover" | "routine" | "stories" | "matches" | "chat";
 
 type BoardThemeId = "plum" | "burgundy" | "chocolate" | "emerald";
 
@@ -122,6 +126,11 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
   const [storyMediaKey, setStoryMediaKey] = useState("");
   const [storyMinTrust, setStoryMinTrust] = useState(3);
 
+  // Discovery & Animated Story Viewer
+  const [discoverList, setDiscoverList] = useState<DiscoverProfileItem[]>([]);
+  const [storyViewer, setStoryViewer] = useState<DiscoverProfileItem | null>(null);
+  const [storyChapter, setStoryChapter] = useState(0);
+
   // Matches, AI Insights & Trust Ladder
   const [matches, setMatches] = useState<MatchScoreItem[]>([]);
   const [trustList, setTrustList] = useState<TrustRelationshipItem[]>([]);
@@ -169,6 +178,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       .catch(() => {});
     featuresApi.getMyTrustList().then(setTrustList).catch(() => {});
     featuresApi.getStories(4).then(setStories).catch(() => {});
+    featuresApi.discoverProfiles().then(setDiscoverList).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -321,6 +331,40 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
     }
   };
 
+  const handleQuickMatch = async (profile: DiscoverProfileItem) => {
+    clearBanners();
+    try {
+      const myF = myFashion.split(",").map((v) => v.trim()).filter(Boolean);
+      const myL = myLifestyle.split(",").map((v) => v.trim()).filter(Boolean);
+      const theirTags = [profile.story.culture, profile.story.feelingMood, profile.story.jobDesignation]
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const scored = await featuresApi.computeMatch({
+        targetUserId: profile.userId,
+        myFashionStyles: myF,
+        targetFashionStyles: theirTags.length > 0 ? theirTags : ["minimalist"],
+        myLifestyleTags: myL,
+        targetLifestyleTags: theirTags.length > 0 ? theirTags : ["lifestyle"],
+        myHeightCm: myHeight,
+        targetHeightCm: profile.story.heightCm || 170,
+      });
+      setMatches((prev) => [scored, ...prev.filter((m) => m.id !== scored.id)]);
+      setSelectedMatchId(scored.id);
+      const insight = await featuresApi.getAiMatchInsight({
+        overallScore: scored.overallScore,
+        fashionScore: scored.fashionScore,
+        lifestyleScore: scored.lifestyleScore,
+        sharedStyles: myF,
+        sharedLifestyle: theirTags,
+      });
+      setAiInsights((prev) => ({ ...prev, [scored.id]: insight }));
+      setTab("matches");
+      setStatusMsg(`Matched with ${profile.displayName}: ${scored.overallScore}% + AI Synergy ready.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not compute match.");
+    }
+  };
+
   const handleShareText = async (shareId: string, text: string) => {
     clearBanners();
     try {
@@ -345,6 +389,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
           {(
             [
               { id: "board", label: "Lifestyle Board", icon: LayoutGrid },
+              { id: "discover", label: `Discover (${discoverList.length})`, icon: Compass },
               { id: "routine", label: "Daily Routine", icon: Calendar },
               { id: "stories", label: "24h Stories", icon: Clock },
               { id: "matches", label: `Matches (${matches.length})`, icon: Sparkles },
@@ -1076,6 +1121,225 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
               </form>
             </>
           )}
+        </div>
+      )}
+
+      {/* DISCOVER MATCH CARDS */}
+      {tab === "discover" && (
+        <div className="space-y-5 animate-welcome-rise">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
+                Discover Kindred Match Cards
+              </h3>
+              <p className="text-xs text-[#FFF7F3]/70">
+                Privacy-filtered member cards. Sensitive fields stay locked until they grant you a higher Trust Tier.
+              </p>
+            </div>
+            <span className="rounded-full border border-[#D0ADFF]/25 bg-[#210D35] px-3 py-1 text-xs font-mono text-[#D0ADFF]">
+              {discoverList.length} Profiles Live
+            </span>
+          </div>
+
+          {discoverList.length === 0 ? (
+            <div className={`rounded-2xl border p-8 text-center ${activeTheme.cardClass}`}>
+              <p className="text-sm text-[#FFF7F3]/75">
+                No other published Match Cards yet. Publish your own story card or invite a friend to join!
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {discoverList.map((profile) => (
+                <div
+                  key={profile.userId}
+                  className={`rounded-2xl border overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_16px_38px_rgba(208,173,255,0.18)] ${activeTheme.cardClass}`}
+                >
+                  {profile.standingPhoto && (
+                    <div className="relative h-56 overflow-hidden bg-black/30">
+                      <img
+                        src={profile.standingPhoto}
+                        alt={profile.displayName}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-3 right-3 rounded-full bg-[#160928]/85 border border-[#D0ADFF]/30 px-2.5 py-1 text-[10px] font-mono text-[#F3D9B1]">
+                        {profile.countryCode} • {profile.age}y
+                      </span>
+                    </div>
+                  )}
+                  <div className="p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-display text-base font-bold text-[#FFF7F3]">
+                          {profile.displayName}
+                        </h4>
+                        <p className="text-[11px] font-mono text-[#D0ADFF]/80">
+                          {profile.uniqueMemberId}
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-[#F3D9B1]/25 bg-[#2A141E]/80 px-2.5 py-0.5 text-[10px] text-[#F3D9B1]">
+                        {profile.story.feelingMood}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#FFF7F3]/80 line-clamp-2">
+                      {profile.story.aboutSelf}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 text-[10px]">
+                      <span className="rounded-full border border-[#D0ADFF]/20 bg-[#160928]/80 px-2 py-0.5 text-[#D0ADFF]">
+                        {profile.story.jobDesignation}
+                      </span>
+                      <span className="rounded-full border border-[#D0ADFF]/20 bg-[#160928]/80 px-2 py-0.5 text-[#F3D9B1]">
+                        {profile.story.culture}
+                      </span>
+                      <span className="rounded-full border border-[#D0ADFF]/20 bg-[#160928]/80 px-2 py-0.5 text-[#FFF7F3]/75">
+                        {profile.story.heightCm} cm
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStoryViewer(profile);
+                          setStoryChapter(0);
+                        }}
+                        className="rounded-xl border border-[#D0ADFF]/30 bg-[#210D35] py-2 text-xs font-semibold text-[#FFF7F3] hover:border-[#D0ADFF] cursor-pointer"
+                      >
+                        Animated Story
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickMatch(profile)}
+                        className="tactile-cta rounded-xl py-2 text-xs font-bold cursor-pointer"
+                      >
+                        AI Match
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* INTERACTIVE ANIMATED STORY VIEWER MODAL */}
+      {storyViewer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-4 animate-welcome-rise">
+          <div className="chocolate-burgundy-card w-full max-w-lg rounded-[28px] p-6 space-y-5 relative">
+            <button
+              type="button"
+              onClick={() => setStoryViewer(null)}
+              className="absolute top-4 right-4 rounded-full border border-[#D0ADFF]/25 bg-[#160928]/80 p-1.5 text-[#FFF7F3]/80 hover:text-[#FFF7F3] cursor-pointer"
+              aria-label="Close story viewer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              {storyViewer.standingPhoto && (
+                <img
+                  src={storyViewer.standingPhoto}
+                  alt={storyViewer.displayName}
+                  className="h-14 w-14 rounded-2xl object-cover border border-[#F3D9B1]/40"
+                />
+              )}
+              <div>
+                <h4 className="font-display text-lg font-bold text-[#FFF7F3]">
+                  {storyViewer.displayName} ({storyViewer.story.nickName})
+                </h4>
+                <p className="text-xs font-mono text-[#F3D9B1]">
+                  {storyViewer.uniqueMemberId} • {storyViewer.countryCode} • {storyViewer.age}y
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {["Chapter 1: Identity", "Chapter 2: Life & Culture", "Chapter 3: Present Mood"].map(
+                (label, idx) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setStoryChapter(idx)}
+                    className={`rounded-xl py-1.5 px-2 text-[11px] font-semibold border transition cursor-pointer ${
+                      storyChapter === idx
+                        ? "border-[#F3D9B1]/60 bg-[#31154D] text-[#FFF7F3]"
+                        : "border-[#D0ADFF]/15 text-[#FFF7F3]/60"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="recessed-well rounded-2xl border border-[#D0ADFF]/20 p-4 min-h-[160px] space-y-2 animate-welcome-rise">
+              {storyChapter === 0 && (
+                <>
+                  <p className="text-xs font-mono text-[#D0ADFF]">ABOUT ME</p>
+                  <p className="text-sm text-[#FFF7F3]/95 leading-relaxed">
+                    {storyViewer.story.aboutSelf}
+                  </p>
+                  <p className="text-xs text-[#F3D9B1]/85">
+                    Height: {storyViewer.story.heightCm} cm • Weight: {storyViewer.story.weightKg} kg
+                  </p>
+                </>
+              )}
+              {storyChapter === 1 && (
+                <>
+                  <p className="text-xs font-mono text-[#D0ADFF]">CAREER, COLLEGE &amp; CULTURE</p>
+                  <p className="text-sm text-[#FFF7F3]">
+                    <strong>Role:</strong> {storyViewer.story.jobDesignation}
+                  </p>
+                  <p className="text-sm text-[#FFF7F3]">
+                    <strong>College Life:</strong> {storyViewer.story.collegeLife}
+                  </p>
+                  <p className="text-sm text-[#FFF7F3]">
+                    <strong>Culture:</strong> {storyViewer.story.culture}
+                  </p>
+                </>
+              )}
+              {storyChapter === 2 && (
+                <>
+                  <p className="text-xs font-mono text-[#D0ADFF]">
+                    PRESENT STORY • {storyViewer.story.feelingMood}
+                  </p>
+                  <p className="text-sm text-[#FFF7F3]/95 leading-relaxed">
+                    {storyViewer.story.presentStory}
+                  </p>
+                  <p className="text-xs italic text-[#F3D9B1]">
+                    “{storyViewer.story.feelingNote}”
+                  </p>
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-[#D0ADFF]/80 pt-1">
+                    <Lock className="h-3.5 w-3.5" />
+                    Address, phone &amp; personal counts remain locked until Trust Tier unlock.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setStoryChapter((c) => (c + 1) % 3)}
+                className="rounded-xl border border-[#D0ADFF]/30 bg-[#210D35] px-4 py-2 text-xs font-semibold text-[#FFF7F3] cursor-pointer"
+              >
+                Next Chapter →
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = storyViewer;
+                  setStoryViewer(null);
+                  handleQuickMatch(target);
+                }}
+                className="tactile-cta rounded-xl px-5 py-2 text-xs font-bold cursor-pointer"
+              >
+                Compute AI Match &amp; Insights
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

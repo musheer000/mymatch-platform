@@ -228,6 +228,47 @@ public class ProfileController {
         ));
     }
 
+    @GetMapping("/discover")
+    public ResponseEntity<List<FullProfileResponse>> discoverProfiles(Authentication auth) {
+        String myId = auth.getName();
+        List<FullProfileResponse> results = repository
+                .findTop20ByUserIdNotAndTermsAcceptedTrueOrderByUpdatedAtDesc(myId)
+                .stream()
+                .filter(e -> e.getFullStoryJson() != null && e.getPrivacyControlsJson() != null)
+                .map(e -> filterByTier(toFullResponse(e), 1))
+                .toList();
+        return ResponseEntity.ok(results);
+    }
+
+    private FullProfileResponse filterByTier(FullProfileResponse full, int tier) {
+        PrivacyControls p = full.privacy();
+        StoryDetails s = full.story();
+        StoryDetails filtered = new StoryDetails(
+                s.firstName(),
+                tier >= 2 ? s.lastName() : null,
+                s.nickName(),
+                s.heightCm(),
+                s.weightKg(),
+                s.aboutSelf(),
+                s.jobDesignation(),
+                s.collegeLife(),
+                s.culture(),
+                s.presentStory(),
+                s.feelingMood(),
+                s.feelingNote(),
+                tier >= p.historyTier() ? s.bodyCount() : null,
+                tier >= p.historyTier() ? s.breakupsCount() : null,
+                tier >= p.addressTier() ? s.address() : null,
+                tier >= p.phoneTier() ? s.phoneNumber() : null
+        );
+        List<String> filteredFavs = tier >= p.favoritesTier() ? full.favoritePhotos() : List.of();
+        return new FullProfileResponse(
+                full.userId(), full.displayName(), full.age(), full.identityType(),
+                full.countryCode(), full.uniqueMemberId(),
+                filtered, p, full.standingPhoto(), filteredFavs, full.termsAccepted()
+        );
+    }
+
     private void validateImageUri(String dataUri, String label) {
         if (dataUri == null || dataUri.length() > 1_800_000 || !SAFE_IMAGE_DATA_URI.matcher(dataUri).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, label + " must be a valid JPEG/PNG/WEBP image");

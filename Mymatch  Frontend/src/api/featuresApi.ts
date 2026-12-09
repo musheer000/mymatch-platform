@@ -61,6 +61,34 @@ export interface TrustRelationshipItem {
   trustLevel: number;
 }
 
+export interface DiscoverStoryDetails {
+  firstName: string;
+  lastName?: string | null;
+  nickName: string;
+  heightCm: number;
+  weightKg: number;
+  aboutSelf: string;
+  jobDesignation: string;
+  collegeLife: string;
+  culture: string;
+  presentStory: string;
+  feelingMood: string;
+  feelingNote: string;
+}
+
+export interface DiscoverProfileItem {
+  userId: string;
+  displayName: string;
+  age: number;
+  identityType: string;
+  countryCode: string;
+  uniqueMemberId: string;
+  story: DiscoverStoryDetails;
+  standingPhoto: string;
+  favoritePhotos: string[];
+  termsAccepted: boolean;
+}
+
 async function apiJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -139,4 +167,5 @@ export const featuresApi = {
       method: "POST",
       body: JSON.stringify({ trustLevel }),
     }),
+  discoverProfiles: () => apiJson<DiscoverProfileItem[]>("/api/v1/users/profile/discover"),
 };
