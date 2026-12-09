@@ -1,13 +1,19 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
+  Check,
   Clock,
-  Film,
+  HeartHandshake,
+  Image as ImageIcon,
+  LayoutGrid,
   MessageCircle,
+  Palette,
   Send,
+  Share2,
   ShieldCheck,
   Shirt,
   Sparkles,
+  Video,
 } from "lucide-react";
 import {
   ChatMessageItem,
@@ -24,7 +30,46 @@ interface LifestyleWorkspaceProps {
   onBack: () => void;
 }
 
-type HubTab = "plan" | "feed" | "stories" | "matches" | "chat";
+type HubTab = "board" | "routine" | "stories" | "matches" | "chat";
+
+type BoardThemeId = "plum" | "burgundy" | "chocolate" | "emerald";
+
+const BOARD_THEMES: {
+  id: BoardThemeId;
+  name: string;
+  swatch: string;
+  cardClass: string;
+  accentText: string;
+}[] = [
+  {
+    id: "plum",
+    name: "Midnight Plum",
+    swatch: "from-[#210D35] to-[#D0ADFF]",
+    cardClass: "border-[#D0ADFF]/25 bg-gradient-to-br from-[#1C0B2E]/95 to-[#2D1248]/90",
+    accentText: "text-[#D0ADFF]",
+  },
+  {
+    id: "burgundy",
+    name: "Burgundy Velvet",
+    swatch: "from-[#4A1224] to-[#E98BA8]",
+    cardClass: "border-[#C45B7B]/30 bg-gradient-to-br from-[#2B0C18]/95 to-[#4A1224]/90",
+    accentText: "text-[#F5B8CA]",
+  },
+  {
+    id: "chocolate",
+    name: "Chocolate Gold",
+    swatch: "from-[#2A1810] to-[#F3D9B1]",
+    cardClass: "border-[#F3D9B1]/25 bg-gradient-to-br from-[#21130D]/95 to-[#3A2218]/90",
+    accentText: "text-[#F3D9B1]",
+  },
+  {
+    id: "emerald",
+    name: "Emerald Sanctuary",
+    swatch: "from-[#0D2B22] to-[#6EE7B7]",
+    cardClass: "border-[#2E8B6A]/35 bg-gradient-to-br from-[#0A2019]/95 to-[#133D2E]/90",
+    accentText: "text-[#8CE9C3]",
+  },
+];
 
 const TRUST_TIERS = [
   { level: 1, label: "Tier 01 (First Glance)" },
@@ -45,20 +90,27 @@ function parseTags(raw: string): string[] {
   }
 }
 
+function isMediaUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim()) || value.trim().startsWith("/");
+}
+
 export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) {
-  const [tab, setTab] = useState<HubTab>("plan");
+  const [tab, setTab] = useState<HubTab>("board");
+  const [boardTheme, setBoardTheme] = useState<BoardThemeId>("plum");
+
+  // Daily Routine & Outfit
   const [plans, setPlans] = useState<DailyPlanItem[]>([]);
   const [planSummary, setPlanSummary] = useState("");
   const [outfitTags, setOutfitTags] = useState("minimalist, linen, sneakers");
   const [minTrust, setMinTrust] = useState(2);
 
-  // Posts & Reels
-  const [feed, setFeed] = useState<PostReelItem[]>([]);
-  const [feedTrustFilter, setFeedTrustFilter] = useState(4);
-  const [mediaType, setMediaType] = useState<MediaType>("POST");
-  const [mediaKey, setMediaKey] = useState("");
-  const [caption, setCaption] = useState("");
-  const [postMinTrust, setPostMinTrust] = useState(1);
+  // Pinterest-style Lifestyle Board (Images & Videos)
+  const [pins, setPins] = useState<PostReelItem[]>([]);
+  const [boardTrustFilter, setBoardTrustFilter] = useState(4);
+  const [pinMediaType, setPinMediaType] = useState<MediaType>("POST");
+  const [pinMediaUrl, setPinMediaUrl] = useState("");
+  const [pinCaption, setPinCaption] = useState("");
+  const [pinMinTrust, setPinMinTrust] = useState(1);
 
   // 24h Stories
   const [stories, setStories] = useState<DailyStoryItem[]>([]);
@@ -83,6 +135,17 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedShareId, setCopiedShareId] = useState<string | null>(null);
+
+  const activeTheme = useMemo(
+    () => BOARD_THEMES.find((t) => t.id === boardTheme) ?? BOARD_THEMES[0],
+    [boardTheme]
+  );
+
+  const kindredCount = useMemo(
+    () => matches.filter((m) => m.status === "MATCHED").length,
+    [matches]
+  );
 
   const clearBanners = () => {
     setStatusMsg(null);
@@ -103,8 +166,8 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
   }, []);
 
   useEffect(() => {
-    featuresApi.getFeed(feedTrustFilter).then(setFeed).catch(() => {});
-  }, [feedTrustFilter]);
+    featuresApi.getFeed(boardTrustFilter).then(setPins).catch(() => {});
+  }, [boardTrustFilter]);
 
   useEffect(() => {
     if (tab === "chat" && selectedMatchId) {
@@ -123,28 +186,30 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       const saved = await featuresApi.saveTodayPlan(planSummary, tags, minTrust);
       setPlans((prev) => [saved, ...prev.filter((p) => p.id !== saved.id)]);
       setPlanSummary("");
-      setStatusMsg("Today’s plan & outfit saved.");
+      setStatusMsg("Today’s daily routine & outfit pinned.");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not save daily plan.");
+      setErrorMsg(err instanceof Error ? err.message : "Could not save daily routine.");
     }
   };
 
-  const handleCreatePost = async (e: FormEvent) => {
+  const handlePinMoment = async (e: FormEvent) => {
     e.preventDefault();
     clearBanners();
     try {
       const created = await featuresApi.createPostOrReel({
-        mediaType,
-        mediaObjectKey: mediaKey.trim(),
-        caption: caption.trim() || undefined,
-        minTrustLevel: postMinTrust,
+        mediaType: pinMediaType,
+        mediaObjectKey: pinMediaUrl.trim(),
+        caption: pinCaption.trim() || undefined,
+        minTrustLevel: pinMinTrust,
       });
-      setFeed((prev) => [created, ...prev]);
-      setMediaKey("");
-      setCaption("");
-      setStatusMsg(`${mediaType === "REEL" ? "Reel" : "Post"} published to Tier 0${postMinTrust}+.`);
+      setPins((prev) => [created, ...prev]);
+      setPinMediaUrl("");
+      setPinCaption("");
+      setStatusMsg(
+        `Pinned ${pinMediaType === "REEL" ? "video" : "image"} to your ${activeTheme.name} board (Tier 0${pinMinTrust}+).`
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not publish post.");
+      setErrorMsg(err instanceof Error ? err.message : "Could not pin lifestyle moment.");
     }
   };
 
@@ -185,7 +250,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       setMatches((prev) => [scored, ...prev.filter((m) => m.id !== scored.id)]);
       setSelectedMatchId(scored.id);
       setTargetUserId("");
-      setStatusMsg(`Deterministic compatibility computed: ${scored.overallScore}% (${scored.status}).`);
+      setStatusMsg(`Match calculated: ${scored.overallScore}% (${scored.status}).`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not compute match.");
     }
@@ -215,16 +280,33 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
     }
   };
 
+  const handleShareText = async (shareId: string, text: string) => {
+    clearBanners();
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "MyMatch Lifestyle", text });
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      setCopiedShareId(shareId);
+      setStatusMsg("Shared cleanly — ready for your circle.");
+      setTimeout(() => setCopiedShareId((prev) => (prev === shareId ? null : prev)), 2200);
+    } catch {
+      setErrorMsg("Share cancelled or clipboard unavailable.");
+    }
+  };
+
   return (
-    <div className="relative z-10 w-full max-w-[1080px] sanctuary-card rounded-[30px] p-5 sm:p-8 animate-welcome-rise">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D0ADFF]/15 pb-4 mb-6">
+    <div className="relative z-10 w-full max-w-[1140px] sanctuary-card rounded-[30px] p-5 sm:p-8 animate-welcome-rise">
+      {/* Header + Live Match Counter + Active Theme Indicator */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#D0ADFF]/15 pb-4 mb-6">
         <div className="flex flex-wrap gap-2">
           {(
             [
-              { id: "plan", label: "Daily Plan & Outfit", icon: Calendar },
-              { id: "feed", label: "Posts & Reels", icon: Film },
+              { id: "board", label: "Lifestyle Board", icon: LayoutGrid },
+              { id: "routine", label: "Daily Routine", icon: Calendar },
               { id: "stories", label: "24h Stories", icon: Clock },
-              { id: "matches", label: "Matches & Trust", icon: Sparkles },
+              { id: "matches", label: `Matches (${matches.length})`, icon: Sparkles },
               { id: "chat", label: "Trust Chat", icon: MessageCircle },
             ] as const
           ).map(({ id, label, icon: Icon }) => (
@@ -235,9 +317,9 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 clearBanners();
                 setTab(id);
               }}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-all duration-300 cursor-pointer ${
                 tab === id
-                  ? "bg-[#31154D] text-[#FFF7F3] border border-[#D0ADFF]/30"
+                  ? "bg-[#31154D] text-[#FFF7F3] border border-[#D0ADFF]/35 shadow-[0_0_20px_rgba(208,173,255,0.18)] scale-[1.02]"
                   : "text-[#D0ADFF]/70 hover:text-[#FFF7F3]"
               }`}
             >
@@ -247,30 +329,263 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-xs font-mono text-[#D0ADFF]/80 hover:text-[#FFF7F3] cursor-pointer"
-        >
-          ← Back to Welcome Card
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setTab("matches")}
+            className="inline-flex items-center gap-2 rounded-full border border-[#F3D9B1]/30 bg-[#2A141E]/85 px-3.5 py-1.5 text-xs font-mono text-[#F3D9B1] transition hover:scale-105 cursor-pointer"
+          >
+            <HeartHandshake className="h-3.5 w-3.5 animate-pulse text-[#F5B8CA]" />
+            <span>
+              {matches.length} {matches.length === 1 ? "Match" : "Matches"} • {kindredCount} Kindred
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-xs font-mono text-[#D0ADFF]/80 hover:text-[#FFF7F3] cursor-pointer"
+          >
+            ← Welcome Card
+          </button>
+        </div>
       </div>
 
       {statusMsg && (
-        <div className="mb-4 rounded-xl border border-[#2E8B6A]/45 bg-[#113D2E]/50 px-3.5 py-2 text-xs text-[#FFF7F3]">
+        <div className="mb-4 rounded-xl border border-[#2E8B6A]/45 bg-[#113D2E]/50 px-3.5 py-2 text-xs text-[#FFF7F3] animate-welcome-rise">
           {statusMsg}
         </div>
       )}
       {errorMsg && (
-        <div className="mb-4 rounded-xl border border-[#8E2A49]/60 bg-[#4A1224]/60 px-3.5 py-2 text-xs text-[#FFD8E4]">
+        <div className="mb-4 rounded-xl border border-[#8E2A49]/60 bg-[#4A1224]/60 px-3.5 py-2 text-xs text-[#FFD8E4] animate-welcome-rise">
           {errorMsg}
         </div>
       )}
 
-      {tab === "plan" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* PINTEREST-STYLE LIFESTYLE MASONRY BOARD */}
+      {tab === "board" && (
+        <div className="space-y-6 animate-welcome-rise">
+          {/* Active Theme Switcher + Quick Share */}
+          <div className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Palette className={`h-5 w-5 ${activeTheme.accentText}`} />
+              <div>
+                <p className="text-xs font-mono uppercase tracking-wider text-[#D0ADFF]/75">
+                  Active Board Theme
+                </p>
+                <p className="text-sm font-semibold text-[#FFF7F3]">{activeTheme.name}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {BOARD_THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  onClick={() => setBoardTheme(theme.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition cursor-pointer ${
+                    boardTheme === theme.id
+                      ? "border-[#FFF7F3]/50 bg-[#31154D] text-[#FFF7F3] scale-105"
+                      : "border-[#D0ADFF]/15 text-[#FFF7F3]/65 hover:text-[#FFF7F3]"
+                  }`}
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-r ${theme.swatch}`} />
+                  {theme.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Pin Composer */}
+            <form
+              onSubmit={handlePinMoment}
+              className={`lg:col-span-4 rounded-2xl border p-5 space-y-4 h-fit transition-all duration-300 ${activeTheme.cardClass}`}
+            >
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
+                Pin Lifestyle Image or Video
+              </h3>
+              <p className="text-xs text-[#FFF7F3]/70">
+                Share your own outfits, spaces, travels, and videos — Pinterest-style, gated by your Trust Ladder.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPinMediaType("POST")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold border transition cursor-pointer ${
+                    pinMediaType === "POST"
+                      ? "bg-[#31154D] border-[#D0ADFF]/45 text-[#FFF7F3]"
+                      : "border-[#D0ADFF]/15 text-[#D0ADFF]/65"
+                  }`}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" />
+                  Image Pin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPinMediaType("REEL")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold border transition cursor-pointer ${
+                    pinMediaType === "REEL"
+                      ? "bg-[#31154D] border-[#D0ADFF]/45 text-[#FFF7F3]"
+                      : "border-[#D0ADFF]/15 text-[#D0ADFF]/65"
+                  }`}
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Video Pin
+                </button>
+              </div>
+
+              <input
+                type="text"
+                required
+                maxLength={255}
+                value={pinMediaUrl}
+                onChange={(e) => setPinMediaUrl(e.target.value)}
+                placeholder={
+                  pinMediaType === "REEL"
+                    ? "Paste video URL (.mp4) or media key"
+                    : "Paste image URL or media key"
+                }
+                className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2.5 text-sm text-[#FFF7F3] focus:border-[#D0ADFF] focus:outline-none"
+              />
+
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={pinCaption}
+                onChange={(e) => setPinCaption(e.target.value)}
+                placeholder="Describe this vibe, outfit, or lifestyle moment..."
+                className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2.5 text-sm text-[#FFF7F3] focus:border-[#D0ADFF] focus:outline-none"
+              />
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#D0ADFF]/80 font-mono">Trust Gate:</span>
+                <select
+                  value={pinMinTrust}
+                  onChange={(e) => setPinMinTrust(Number(e.target.value))}
+                  className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-3 py-1.5 text-[#FFF7F3]"
+                >
+                  {TRUST_TIERS.map((t) => (
+                    <option key={t.level} value={t.level}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button type="submit" className="tactile-cta w-full rounded-xl py-3 text-sm font-bold cursor-pointer">
+                Pin to My Board
+              </button>
+            </form>
+
+            {/* Masonry Waterfall Grid */}
+            <div className="lg:col-span-8 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
+                  Your Pinterest-Style Lifestyle Board
+                </h3>
+                <select
+                  value={boardTrustFilter}
+                  onChange={(e) => setBoardTrustFilter(Number(e.target.value))}
+                  className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-2.5 py-1 text-xs text-[#FFF7F3]"
+                >
+                  {TRUST_TIERS.map((t) => (
+                    <option key={t.level} value={t.level}>
+                      Up to {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {pins.length === 0 ? (
+                <div className={`rounded-2xl border p-8 text-center ${activeTheme.cardClass}`}>
+                  <p className="text-sm text-[#FFF7F3]/75">
+                    Your board is ready. Pin your first lifestyle image or video on the left!
+                  </p>
+                </div>
+              ) : (
+                <div className="columns-1 sm:columns-2 gap-4 space-y-4">
+                  {pins.map((item) => {
+                    const hasUrl = isMediaUrl(item.mediaObjectKey);
+                    const isVideo = item.mediaType === "REEL";
+                    return (
+                      <div
+                        key={item.id}
+                        className={`break-inside-avoid rounded-2xl border overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_14px_34px_rgba(208,173,255,0.16)] ${activeTheme.cardClass}`}
+                      >
+                        {hasUrl && isVideo && (
+                          <video
+                            src={item.mediaObjectKey}
+                            controls
+                            className="w-full max-h-64 object-cover bg-black/40"
+                          />
+                        )}
+                        {hasUrl && !isVideo && (
+                          <img
+                            src={item.mediaObjectKey}
+                            alt={item.caption || "Lifestyle pin"}
+                            loading="lazy"
+                            className="w-full max-h-72 object-cover"
+                          />
+                        )}
+                        <div className="p-4 space-y-2.5">
+                          <div className="flex items-center justify-between font-mono text-[10px]">
+                            <span className={activeTheme.accentText}>
+                              {isVideo ? "VIDEO PIN" : "IMAGE PIN"}
+                            </span>
+                            <span className="text-[#FFF7F3]/70">Tier 0{item.minTrustLevel}+</span>
+                          </div>
+                          {!hasUrl && (
+                            <p className="text-xs font-mono text-[#F3D9B1] break-all">
+                              {item.mediaObjectKey}
+                            </p>
+                          )}
+                          {item.caption && (
+                            <p className="text-sm text-[#FFF7F3]/95 leading-relaxed">{item.caption}</p>
+                          )}
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleShareText(
+                                  item.id,
+                                  `MyMatch Lifestyle Pin (${activeTheme.name}): ${item.caption || item.mediaObjectKey}`
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0ADFF]/20 bg-[#160928]/70 px-2.5 py-1 text-[11px] text-[#FFF7F3]/85 hover:border-[#D0ADFF]/50 cursor-pointer"
+                            >
+                              {copiedShareId === item.id ? (
+                                <>
+                                  <Check className="h-3 w-3 text-[#6EE7B7]" />
+                                  Shared
+                                </>
+                              ) : (
+                                <>
+                                  <Share2 className="h-3 w-3" />
+                                  Share Pin
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DAILY ROUTINE & OUTFIT */}
+      {tab === "routine" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-welcome-rise">
           <form onSubmit={handleSavePlan} className="lg:col-span-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Today’s Rhythm &amp; Outfit</h3>
+            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
+              Today’s Daily Routine &amp; Outfit
+            </h3>
             <textarea
               rows={3}
               required
@@ -305,17 +620,17 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
               </select>
             </div>
             <button type="submit" className="tactile-cta w-full rounded-xl py-3 text-sm font-bold cursor-pointer">
-              Save Today’s Log
+              Save Daily Routine
             </button>
           </form>
 
           <div className="lg:col-span-6 space-y-3">
-            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Recent Logs</h3>
+            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Routine Timeline</h3>
             {plans.length === 0 ? (
-              <p className="text-xs text-[#FFF7F3]/60">No daily logs yet—share today’s vibe.</p>
+              <p className="text-xs text-[#FFF7F3]/60">No daily routines logged yet—share today’s vibe.</p>
             ) : (
               plans.map((p) => (
-                <div key={p.id} className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 space-y-2">
+                <div key={p.id} className={`rounded-2xl border p-4 space-y-2 ${activeTheme.cardClass}`}>
                   <div className="flex items-center justify-between font-mono text-[10px] text-[#D0ADFF]">
                     <span>{p.planDate}</span>
                     <span>Tier 0{p.minTrustLevel}+</span>
@@ -338,99 +653,9 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
         </div>
       )}
 
-      {tab === "feed" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={handleCreatePost} className="lg:col-span-5 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Share Post or Reel</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {(["POST", "REEL"] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setMediaType(type)}
-                  className={`rounded-xl py-2 text-xs font-bold border transition cursor-pointer ${
-                    mediaType === type
-                      ? "bg-[#31154D] border-[#D0ADFF]/45 text-[#FFF7F3]"
-                      : "border-[#D0ADFF]/15 text-[#D0ADFF]/65"
-                  }`}
-                >
-                  {type === "POST" ? "Lifestyle Post" : "Short Reel"}
-                </button>
-              ))}
-            </div>
-            <input
-              type="text"
-              required
-              maxLength={255}
-              value={mediaKey}
-              onChange={(e) => setMediaKey(e.target.value)}
-              placeholder="Media object key or image/video URL"
-              className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2.5 text-sm text-[#FFF7F3] focus:border-[#D0ADFF] focus:outline-none"
-            />
-            <textarea
-              rows={3}
-              maxLength={1000}
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="Write the story behind this fit or moment..."
-              className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2.5 text-sm text-[#FFF7F3] focus:border-[#D0ADFF] focus:outline-none"
-            />
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#D0ADFF]/80 font-mono">Trust Gate:</span>
-              <select
-                value={postMinTrust}
-                onChange={(e) => setPostMinTrust(Number(e.target.value))}
-                className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-3 py-1.5 text-[#FFF7F3]"
-              >
-                {TRUST_TIERS.map((t) => (
-                  <option key={t.level} value={t.level}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button type="submit" className="tactile-cta w-full rounded-xl py-3 text-sm font-bold cursor-pointer">
-              Publish {mediaType === "REEL" ? "Reel" : "Post"}
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Lifestyle Feed</h3>
-              <select
-                value={feedTrustFilter}
-                onChange={(e) => setFeedTrustFilter(Number(e.target.value))}
-                className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-2.5 py-1 text-xs text-[#FFF7F3]"
-              >
-                {TRUST_TIERS.map((t) => (
-                  <option key={t.level} value={t.level}>
-                    Up to {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {feed.length === 0 ? (
-              <p className="text-xs text-[#FFF7F3]/60">No posts or reels at this trust tier yet.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {feed.map((item) => (
-                  <div key={item.id} className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 space-y-2">
-                    <div className="flex items-center justify-between font-mono text-[10px] text-[#D0ADFF]">
-                      <span>{item.mediaType}</span>
-                      <span>Tier 0{item.minTrustLevel}+</span>
-                    </div>
-                    <p className="text-xs font-mono text-[#F3D9B1] truncate">{item.mediaObjectKey}</p>
-                    {item.caption && <p className="text-sm text-[#FFF7F3]/90">{item.caption}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
+      {/* 24H STORIES */}
       {tab === "stories" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-welcome-rise">
           <form onSubmit={handleCreateStory} className="lg:col-span-5 space-y-4">
             <h3 className="font-display text-lg font-bold text-[#FFF7F3]">24-Hour Ephemeral Story</h3>
             <p className="text-xs text-[#FFF7F3]/70">
@@ -442,7 +667,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
               maxLength={255}
               value={storyMediaKey}
               onChange={(e) => setStoryMediaKey(e.target.value)}
-              placeholder="Story media key or URL"
+              placeholder="Story media URL or object key"
               className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2.5 text-sm text-[#FFF7F3] focus:border-[#D0ADFF] focus:outline-none"
             />
             <div className="flex items-center justify-between text-xs">
@@ -474,7 +699,10 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                   <div key={s.id} className="chocolate-burgundy-card rounded-2xl p-4 space-y-2">
                     <div className="flex items-center justify-between font-mono text-[10px] text-[#F3D9B1]">
                       <span>Tier 0{s.minTrustLevel}+</span>
-                      <span>Expires {new Date(s.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                      <span>
+                        Expires{" "}
+                        {new Date(s.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
                     </div>
                     <p className="text-xs font-mono text-[#FFF7F3] truncate">{s.mediaObjectKey}</p>
                   </div>
@@ -485,159 +713,219 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
         </div>
       )}
 
+      {/* MATCHES & TRUST LADDER */}
       {tab === "matches" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={handleComputeMatch} className="lg:col-span-5 space-y-3">
-            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Compatibility Engine (No AI)</h3>
-            <p className="text-xs text-[#FFF7F3]/70">
-              Deterministic Jaccard + height-fit harmony scoring across fashion, body-fit &amp; lifestyle.
-            </p>
-            <input
-              type="text"
-              required
-              value={targetUserId}
-              onChange={(e) => setTargetUserId(e.target.value)}
-              placeholder="Target User ID / Email"
-              className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2 text-sm text-[#FFF7F3]"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                required
-                value={myFashion}
-                onChange={(e) => setMyFashion(e.target.value)}
-                placeholder="Your styles"
-                className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-              />
-              <input
-                type="text"
-                required
-                value={targetFashion}
-                onChange={(e) => setTargetFashion(e.target.value)}
-                placeholder="Their styles"
-                className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                required
-                value={myLifestyle}
-                onChange={(e) => setMyLifestyle(e.target.value)}
-                placeholder="Your lifestyle"
-                className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-              />
-              <input
-                type="text"
-                required
-                value={targetLifestyle}
-                onChange={(e) => setTargetLifestyle(e.target.value)}
-                placeholder="Their lifestyle"
-                className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="space-y-1 text-[#D0ADFF]/80">
-                <span>Your Height (cm)</span>
-                <input
-                  type="number"
-                  min={100}
-                  max={250}
-                  value={myHeight}
-                  onChange={(e) => setMyHeight(Number(e.target.value))}
-                  className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-                />
-              </label>
-              <label className="space-y-1 text-[#D0ADFF]/80">
-                <span>Their Height (cm)</span>
-                <input
-                  type="number"
-                  min={100}
-                  max={250}
-                  value={targetHeight}
-                  onChange={(e) => setTargetHeight(Number(e.target.value))}
-                  className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
-                />
-              </label>
-            </div>
-            <button type="submit" className="tactile-cta w-full rounded-xl py-2.5 text-sm font-bold cursor-pointer">
-              Compute Match Score
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Your Matches &amp; Trust Ladder</h3>
-            {matches.length === 0 ? (
-              <p className="text-sm text-[#FFF7F3]/70">
-                No matches scored yet. Compute a compatibility score on the left to start.
+        <div className="space-y-6 animate-welcome-rise">
+          {/* Animated Match Summary Banner */}
+          <div className="chocolate-burgundy-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#F3D9B1]">
+                Your Match Overview
               </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {matches.map((m) => (
-                  <div key={m.id} className="chocolate-burgundy-card rounded-2xl p-4 space-y-3">
-                    <div className="flex items-center justify-between font-mono text-xs text-[#F3D9B1]">
-                      <span>{m.status}</span>
-                      <span>{m.overallScore}% Match</span>
-                    </div>
-                    <p className="text-xs text-[#FFF7F3]/80">
-                      Fashion: {m.fashionScore}% • Lifestyle: {m.lifestyleScore}%
-                    </p>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedMatchId(m.id);
-                          setTab("chat");
-                        }}
-                        className="rounded-lg border border-[#D0ADFF]/30 bg-[#210D35] px-3 py-1.5 text-xs font-semibold text-[#FFF7F3] hover:border-[#D0ADFF] cursor-pointer"
-                      >
-                        Open Trust Chat
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTrustChange(m.userBId, 4)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#2E8B6A]/50 bg-[#113D2E]/50 px-2.5 py-1.5 text-[11px] text-[#FFF7F3] cursor-pointer"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        Tier 04
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FFF7F3]">
+                {matches.length} Total {matches.length === 1 ? "Match" : "Matches"} • {kindredCount} Kindred
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleShareText(
+                  "match-summary",
+                  `MyMatch Compatibility Summary: ${matches.length} matches found (${kindredCount} Kindred) on my ${activeTheme.name} board!`
+                )
+              }
+              className="inline-flex items-center gap-2 rounded-xl border border-[#F3D9B1]/35 bg-[#210D35]/90 px-4 py-2 text-xs font-semibold text-[#FFF7F3] hover:scale-105 transition cursor-pointer"
+            >
+              {copiedShareId === "match-summary" ? (
+                <>
+                  <Check className="h-4 w-4 text-[#6EE7B7]" />
+                  Summary Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-4 w-4 text-[#F3D9B1]" />
+                  Share Match Count
+                </>
+              )}
+            </button>
+          </div>
 
-            {trustList.length > 0 && (
-              <div className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 space-y-2">
-                <h4 className="font-mono text-xs uppercase tracking-wider text-[#D0ADFF]">
-                  Active Trust Ladder Grants
-                </h4>
-                <div className="space-y-2">
-                  {trustList.map((t) => (
-                    <div key={t.id} className="flex items-center justify-between text-xs text-[#FFF7F3]">
-                      <span className="font-mono truncate max-w-[200px]">{t.viewerId}</span>
-                      <select
-                        value={t.trustLevel}
-                        onChange={(e) => handleTrustChange(t.viewerId, Number(e.target.value))}
-                        className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-2 py-1 text-xs text-[#FFF7F3]"
-                      >
-                        {TRUST_TIERS.map((tier) => (
-                          <option key={tier.level} value={tier.level}>
-                            {tier.label}
-                          </option>
-                        ))}
-                      </select>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form onSubmit={handleComputeMatch} className="lg:col-span-5 space-y-3">
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Compatibility Engine (No AI)</h3>
+              <p className="text-xs text-[#FFF7F3]/70">
+                Deterministic Jaccard + height-fit harmony scoring across fashion, body-fit &amp; lifestyle.
+              </p>
+              <input
+                type="text"
+                required
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                placeholder="Target User ID / Email"
+                className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3.5 py-2 text-sm text-[#FFF7F3]"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={myFashion}
+                  onChange={(e) => setMyFashion(e.target.value)}
+                  placeholder="Your styles"
+                  className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={targetFashion}
+                  onChange={(e) => setTargetFashion(e.target.value)}
+                  placeholder="Their styles"
+                  className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={myLifestyle}
+                  onChange={(e) => setMyLifestyle(e.target.value)}
+                  placeholder="Your lifestyle"
+                  className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={targetLifestyle}
+                  onChange={(e) => setTargetLifestyle(e.target.value)}
+                  placeholder="Their lifestyle"
+                  className="recessed-well rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <label className="space-y-1 text-[#D0ADFF]/80">
+                  <span>Your Height (cm)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={250}
+                    value={myHeight}
+                    onChange={(e) => setMyHeight(Number(e.target.value))}
+                    className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                  />
+                </label>
+                <label className="space-y-1 text-[#D0ADFF]/80">
+                  <span>Their Height (cm)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={250}
+                    value={targetHeight}
+                    onChange={(e) => setTargetHeight(Number(e.target.value))}
+                    className="recessed-well w-full rounded-xl border border-[#D0ADFF]/20 px-3 py-2 text-xs text-[#FFF7F3]"
+                  />
+                </label>
+              </div>
+              <button type="submit" className="tactile-cta w-full rounded-xl py-2.5 text-sm font-bold cursor-pointer">
+                Compute Match Score
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 space-y-4">
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Your Matches &amp; Trust Ladder</h3>
+              {matches.length === 0 ? (
+                <p className="text-sm text-[#FFF7F3]/70">
+                  No matches scored yet. Compute a compatibility score on the left to start.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {matches.map((m) => (
+                    <div
+                      key={m.id}
+                      className="chocolate-burgundy-card rounded-2xl p-4 space-y-3 transition hover:-translate-y-1"
+                    >
+                      <div className="flex items-center justify-between font-mono text-xs text-[#F3D9B1]">
+                        <span>{m.status}</span>
+                        <span>{m.overallScore}% Match</span>
+                      </div>
+                      <p className="text-xs text-[#FFF7F3]/80">
+                        Fashion: {m.fashionScore}% • Lifestyle: {m.lifestyleScore}%
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMatchId(m.id);
+                            setTab("chat");
+                          }}
+                          className="rounded-lg border border-[#D0ADFF]/30 bg-[#210D35] px-3 py-1.5 text-xs font-semibold text-[#FFF7F3] hover:border-[#D0ADFF] cursor-pointer"
+                        >
+                          Trust Chat
+                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleTrustChange(m.userBId, 4)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#2E8B6A]/50 bg-[#113D2E]/50 px-2.5 py-1.5 text-[11px] text-[#FFF7F3] cursor-pointer"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Tier 04
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleShareText(
+                                m.id,
+                                `We scored ${m.overallScore}% on MyMatch (Fashion ${m.fashionScore}%, Lifestyle ${m.lifestyleScore}%)!`
+                              )
+                            }
+                            className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928]/80 p-1.5 text-[#FFF7F3]/80 hover:text-[#FFF7F3] cursor-pointer"
+                            title="Share Match Card"
+                          >
+                            {copiedShareId === m.id ? (
+                              <Check className="h-3.5 w-3.5 text-[#6EE7B7]" />
+                            ) : (
+                              <Share2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+
+              {trustList.length > 0 && (
+                <div className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 space-y-2">
+                  <h4 className="font-mono text-xs uppercase tracking-wider text-[#D0ADFF]">
+                    Active Trust Ladder Grants
+                  </h4>
+                  <div className="space-y-2">
+                    {trustList.map((t) => (
+                      <div key={t.id} className="flex items-center justify-between text-xs text-[#FFF7F3]">
+                        <span className="font-mono truncate max-w-[200px]">{t.viewerId}</span>
+                        <select
+                          value={t.trustLevel}
+                          onChange={(e) => handleTrustChange(t.viewerId, Number(e.target.value))}
+                          className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928] px-2 py-1 text-xs text-[#FFF7F3]"
+                        >
+                          {TRUST_TIERS.map((tier) => (
+                            <option key={tier.level} value={tier.level}>
+                              {tier.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
 
+      {/* TRUST CHAT */}
       {tab === "chat" && (
-        <div className="space-y-4">
+        <div className="space-y-4 animate-welcome-rise">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Trust-Gated Conversations</h3>
             {matches.length > 0 && (
