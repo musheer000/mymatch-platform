@@ -75,12 +75,14 @@ CREATE TABLE IF NOT EXISTS trust_ladder_relationships (
     FOREIGN KEY (viewer_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 3. Social Media: Posts, Reels, 24h Stories, Daily Plan & Outfit Log
-CREATE TABLE IF NOT EXISTS posts_and_reels (
+-- 3. Social Media: Pinterest-Style Lifestyle Pins, 24h Stories, Daily Routine & Outfit Log
+CREATE TABLE IF NOT EXISTS lifestyle_pins (
     id CHAR(36) PRIMARY KEY,
     author_id CHAR(36) NOT NULL,
-    media_type ENUM('POST', 'REEL') NOT NULL,
-    media_object_key VARCHAR(255) NOT NULL, -- private bucket key, served via signed URL
+    pin_type ENUM('IMAGE', 'VIDEO') NOT NULL DEFAULT 'IMAGE',
+    board_theme VARCHAR(32) NOT NULL DEFAULT 'plum',
+    board_category VARCHAR(48) NOT NULL DEFAULT 'Lifestyle',
+    media_object_key VARCHAR(255) NOT NULL, -- private bucket key or URL
     caption VARCHAR(1000),
     min_trust_level TINYINT NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
