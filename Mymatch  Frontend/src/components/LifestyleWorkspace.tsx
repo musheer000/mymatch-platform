@@ -14,15 +14,17 @@ import {
   Shirt,
   Sparkles,
   Video,
+  Wand2,
 } from "lucide-react";
 import {
+  AiMatchInsight,
   ChatMessageItem,
   DailyPlanItem,
   DailyStoryItem,
   featuresApi,
+  LifestylePinItem,
   MatchScoreItem,
-  MediaType,
-  PostReelItem,
+  PinType,
   TrustRelationshipItem,
 } from "../api/featuresApi";
 
@@ -71,6 +73,8 @@ const BOARD_THEMES: {
   },
 ];
 
+const BOARD_CATEGORIES = ["Outfit", "Daily Vibe", "Travel", "Food", "Fitness"];
+
 const TRUST_TIERS = [
   { level: 1, label: "Tier 01 (First Glance)" },
   { level: 2, label: "Tier 02 (Daily Rhythm)" },
@@ -105,9 +109,10 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
   const [minTrust, setMinTrust] = useState(2);
 
   // Pinterest-style Lifestyle Board (Images & Videos)
-  const [pins, setPins] = useState<PostReelItem[]>([]);
+  const [pins, setPins] = useState<LifestylePinItem[]>([]);
   const [boardTrustFilter, setBoardTrustFilter] = useState(4);
-  const [pinMediaType, setPinMediaType] = useState<MediaType>("POST");
+  const [pinType, setPinType] = useState<PinType>("IMAGE");
+  const [pinCategory, setPinCategory] = useState("Outfit");
   const [pinMediaUrl, setPinMediaUrl] = useState("");
   const [pinCaption, setPinCaption] = useState("");
   const [pinMinTrust, setPinMinTrust] = useState(1);
@@ -117,9 +122,10 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
   const [storyMediaKey, setStoryMediaKey] = useState("");
   const [storyMinTrust, setStoryMinTrust] = useState(3);
 
-  // Matches & Trust Ladder
+  // Matches, AI Insights & Trust Ladder
   const [matches, setMatches] = useState<MatchScoreItem[]>([]);
   const [trustList, setTrustList] = useState<TrustRelationshipItem[]>([]);
+  const [aiInsights, setAiInsights] = useState<Record<string, AiMatchInsight>>({});
   const [targetUserId, setTargetUserId] = useState("");
   const [myFashion, setMyFashion] = useState("minimalist, streetwear, linen");
   const [targetFashion, setTargetFashion] = useState("minimalist, vintage, linen");
@@ -166,7 +172,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
   }, []);
 
   useEffect(() => {
-    featuresApi.getFeed(boardTrustFilter).then(setPins).catch(() => {});
+    featuresApi.getBoardPins(boardTrustFilter).then(setPins).catch(() => {});
   }, [boardTrustFilter]);
 
   useEffect(() => {
@@ -196,8 +202,10 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
     e.preventDefault();
     clearBanners();
     try {
-      const created = await featuresApi.createPostOrReel({
-        mediaType: pinMediaType,
+      const created = await featuresApi.createPin({
+        pinType,
+        boardTheme,
+        boardCategory: pinCategory,
         mediaObjectKey: pinMediaUrl.trim(),
         caption: pinCaption.trim() || undefined,
         minTrustLevel: pinMinTrust,
@@ -206,10 +214,10 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       setPinMediaUrl("");
       setPinCaption("");
       setStatusMsg(
-        `Pinned ${pinMediaType === "REEL" ? "video" : "image"} to your ${activeTheme.name} board (Tier 0${pinMinTrust}+).`
+        `Pinned ${pinType === "VIDEO" ? "video" : "image"} to your ${activeTheme.name} board (Tier 0${pinMinTrust}+).`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not pin lifestyle moment.");
+      setErrorMsg(err instanceof Error ? err.message : "Could not create lifestyle pin.");
     }
   };
 
@@ -238,12 +246,17 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
           .split(",")
           .map((v) => v.trim())
           .filter(Boolean);
+      const myF = splitCsv(myFashion);
+      const targetF = splitCsv(targetFashion);
+      const myL = splitCsv(myLifestyle);
+      const targetL = splitCsv(targetLifestyle);
+
       const scored = await featuresApi.computeMatch({
         targetUserId: targetUserId.trim(),
-        myFashionStyles: splitCsv(myFashion),
-        targetFashionStyles: splitCsv(targetFashion),
-        myLifestyleTags: splitCsv(myLifestyle),
-        targetLifestyleTags: splitCsv(targetLifestyle),
+        myFashionStyles: myF,
+        targetFashionStyles: targetF,
+        myLifestyleTags: myL,
+        targetLifestyleTags: targetL,
         myHeightCm: myHeight,
         targetHeightCm: targetHeight,
       });
@@ -251,8 +264,36 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       setSelectedMatchId(scored.id);
       setTargetUserId("");
       setStatusMsg(`Match calculated: ${scored.overallScore}% (${scored.status}).`);
+
+      const sharedF = myF.filter((f) => targetF.some((tf) => tf.toLowerCase() === f.toLowerCase()));
+      const sharedL = myL.filter((l) => targetL.some((tl) => tl.toLowerCase() === l.toLowerCase()));
+      const insight = await featuresApi.getAiMatchInsight({
+        overallScore: scored.overallScore,
+        fashionScore: scored.fashionScore,
+        lifestyleScore: scored.lifestyleScore,
+        sharedStyles: sharedF,
+        sharedLifestyle: sharedL,
+      });
+      setAiInsights((prev) => ({ ...prev, [scored.id]: insight }));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not compute match.");
+    }
+  };
+
+  const handleLoadAiInsight = async (m: MatchScoreItem) => {
+    clearBanners();
+    try {
+      const insight = await featuresApi.getAiMatchInsight({
+        overallScore: m.overallScore,
+        fashionScore: m.fashionScore,
+        lifestyleScore: m.lifestyleScore,
+        sharedStyles: myFashion.split(",").map((s) => s.trim()).filter(Boolean),
+        sharedLifestyle: myLifestyle.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      setAiInsights((prev) => ({ ...prev, [m.id]: insight }));
+      setStatusMsg("AI Synergy & Icebreakers generated.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not generate AI insight.");
     }
   };
 
@@ -298,7 +339,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
 
   return (
     <div className="relative z-10 w-full max-w-[1140px] sanctuary-card rounded-[30px] p-5 sm:p-8 animate-welcome-rise">
-      {/* Header + Live Match Counter + Active Theme Indicator */}
+      {/* Header + Live Match Counter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#D0ADFF]/15 pb-4 mb-6">
         <div className="flex flex-wrap gap-2">
           {(
@@ -365,7 +406,6 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
       {/* PINTEREST-STYLE LIFESTYLE MASONRY BOARD */}
       {tab === "board" && (
         <div className="space-y-6 animate-welcome-rise">
-          {/* Active Theme Switcher + Quick Share */}
           <div className="recessed-well rounded-2xl border border-[#D0ADFF]/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Palette className={`h-5 w-5 ${activeTheme.accentText}`} />
@@ -397,7 +437,6 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Pin Composer */}
             <form
               onSubmit={handlePinMoment}
               className={`lg:col-span-4 rounded-2xl border p-5 space-y-4 h-fit transition-all duration-300 ${activeTheme.cardClass}`}
@@ -406,15 +445,15 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 Pin Lifestyle Image or Video
               </h3>
               <p className="text-xs text-[#FFF7F3]/70">
-                Share your own outfits, spaces, travels, and videos — Pinterest-style, gated by your Trust Ladder.
+                Pin your own outfits, spaces, travels, and videos — Pinterest-style, gated by your Trust Ladder.
               </p>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setPinMediaType("POST")}
+                  onClick={() => setPinType("IMAGE")}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold border transition cursor-pointer ${
-                    pinMediaType === "POST"
+                    pinType === "IMAGE"
                       ? "bg-[#31154D] border-[#D0ADFF]/45 text-[#FFF7F3]"
                       : "border-[#D0ADFF]/15 text-[#D0ADFF]/65"
                   }`}
@@ -424,9 +463,9 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPinMediaType("REEL")}
+                  onClick={() => setPinType("VIDEO")}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold border transition cursor-pointer ${
-                    pinMediaType === "REEL"
+                    pinType === "VIDEO"
                       ? "bg-[#31154D] border-[#D0ADFF]/45 text-[#FFF7F3]"
                       : "border-[#D0ADFF]/15 text-[#D0ADFF]/65"
                   }`}
@@ -436,6 +475,23 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 </button>
               </div>
 
+              <div className="flex flex-wrap gap-1.5">
+                {BOARD_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPinCategory(cat)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium border transition cursor-pointer ${
+                      pinCategory === cat
+                        ? "border-[#FFF7F3]/50 bg-[#31154D] text-[#FFF7F3]"
+                        : "border-[#D0ADFF]/15 text-[#FFF7F3]/65"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
               <input
                 type="text"
                 required
@@ -443,7 +499,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 value={pinMediaUrl}
                 onChange={(e) => setPinMediaUrl(e.target.value)}
                 placeholder={
-                  pinMediaType === "REEL"
+                  pinType === "VIDEO"
                     ? "Paste video URL (.mp4) or media key"
                     : "Paste image URL or media key"
                 }
@@ -479,7 +535,6 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
               </button>
             </form>
 
-            {/* Masonry Waterfall Grid */}
             <div className="lg:col-span-8 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
@@ -508,7 +563,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 <div className="columns-1 sm:columns-2 gap-4 space-y-4">
                   {pins.map((item) => {
                     const hasUrl = isMediaUrl(item.mediaObjectKey);
-                    const isVideo = item.mediaType === "REEL";
+                    const isVideo = item.pinType === "VIDEO";
                     return (
                       <div
                         key={item.id}
@@ -532,7 +587,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                         <div className="p-4 space-y-2.5">
                           <div className="flex items-center justify-between font-mono text-[10px]">
                             <span className={activeTheme.accentText}>
-                              {isVideo ? "VIDEO PIN" : "IMAGE PIN"}
+                              {item.boardCategory || "Lifestyle"} • {isVideo ? "VIDEO PIN" : "IMAGE PIN"}
                             </span>
                             <span className="text-[#FFF7F3]/70">Tier 0{item.minTrustLevel}+</span>
                           </div>
@@ -550,7 +605,7 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                               onClick={() =>
                                 handleShareText(
                                   item.id,
-                                  `MyMatch Lifestyle Pin (${activeTheme.name}): ${item.caption || item.mediaObjectKey}`
+                                  `MyMatch Lifestyle Pin (${item.boardCategory}): ${item.caption || item.mediaObjectKey}`
                                 )
                               }
                               className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0ADFF]/20 bg-[#160928]/70 px-2.5 py-1 text-[11px] text-[#FFF7F3]/85 hover:border-[#D0ADFF]/50 cursor-pointer"
@@ -713,10 +768,9 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
         </div>
       )}
 
-      {/* MATCHES & TRUST LADDER */}
+      {/* MATCHES, AI INSIGHTS & TRUST LADDER */}
       {tab === "matches" && (
         <div className="space-y-6 animate-welcome-rise">
-          {/* Animated Match Summary Banner */}
           <div className="chocolate-burgundy-card rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#F3D9B1]">
@@ -752,9 +806,11 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <form onSubmit={handleComputeMatch} className="lg:col-span-5 space-y-3">
-              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Compatibility Engine (No AI)</h3>
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">
+                AI + Compatibility Match Engine
+              </h3>
               <p className="text-xs text-[#FFF7F3]/70">
-                Deterministic Jaccard + height-fit harmony scoring across fashion, body-fit &amp; lifestyle.
+                Scores fashion, body-fit &amp; lifestyle compatibility and generates AI Synergy &amp; Icebreakers.
               </p>
               <input
                 type="text"
@@ -825,71 +881,118 @@ export default function LifestyleWorkspace({ onBack }: LifestyleWorkspaceProps) 
                 </label>
               </div>
               <button type="submit" className="tactile-cta w-full rounded-xl py-2.5 text-sm font-bold cursor-pointer">
-                Compute Match Score
+                Compute Match + AI Insights
               </button>
             </form>
 
             <div className="lg:col-span-7 space-y-4">
-              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Your Matches &amp; Trust Ladder</h3>
+              <h3 className="font-display text-lg font-bold text-[#FFF7F3]">Your Matches &amp; AI Insights</h3>
               {matches.length === 0 ? (
                 <p className="text-sm text-[#FFF7F3]/70">
-                  No matches scored yet. Compute a compatibility score on the left to start.
+                  No matches scored yet. Compute a compatibility score on the left to unlock AI insights.
                 </p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {matches.map((m) => (
-                    <div
-                      key={m.id}
-                      className="chocolate-burgundy-card rounded-2xl p-4 space-y-3 transition hover:-translate-y-1"
-                    >
-                      <div className="flex items-center justify-between font-mono text-xs text-[#F3D9B1]">
-                        <span>{m.status}</span>
-                        <span>{m.overallScore}% Match</span>
-                      </div>
-                      <p className="text-xs text-[#FFF7F3]/80">
-                        Fashion: {m.fashionScore}% • Lifestyle: {m.lifestyleScore}%
-                      </p>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedMatchId(m.id);
-                            setTab("chat");
-                          }}
-                          className="rounded-lg border border-[#D0ADFF]/30 bg-[#210D35] px-3 py-1.5 text-xs font-semibold text-[#FFF7F3] hover:border-[#D0ADFF] cursor-pointer"
-                        >
-                          Trust Chat
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleTrustChange(m.userBId, 4)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#2E8B6A]/50 bg-[#113D2E]/50 px-2.5 py-1.5 text-[11px] text-[#FFF7F3] cursor-pointer"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Tier 04
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleShareText(
-                                m.id,
-                                `We scored ${m.overallScore}% on MyMatch (Fashion ${m.fashionScore}%, Lifestyle ${m.lifestyleScore}%)!`
-                              )
-                            }
-                            className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928]/80 p-1.5 text-[#FFF7F3]/80 hover:text-[#FFF7F3] cursor-pointer"
-                            title="Share Match Card"
-                          >
-                            {copiedShareId === m.id ? (
-                              <Check className="h-3.5 w-3.5 text-[#6EE7B7]" />
-                            ) : (
-                              <Share2 className="h-3.5 w-3.5" />
-                            )}
-                          </button>
+                <div className="space-y-4">
+                  {matches.map((m) => {
+                    const insight = aiInsights[m.id];
+                    return (
+                      <div
+                        key={m.id}
+                        className="chocolate-burgundy-card rounded-2xl p-4 space-y-3 transition hover:-translate-y-0.5"
+                      >
+                        <div className="flex items-center justify-between font-mono text-xs text-[#F3D9B1]">
+                          <span>{m.status}</span>
+                          <span>{m.overallScore}% Match</span>
                         </div>
+                        <p className="text-xs text-[#FFF7F3]/80">
+                          Fashion: {m.fashionScore}% • Lifestyle: {m.lifestyleScore}%
+                        </p>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedMatchId(m.id);
+                                setTab("chat");
+                              }}
+                              className="rounded-lg border border-[#D0ADFF]/30 bg-[#210D35] px-3 py-1.5 text-xs font-semibold text-[#FFF7F3] hover:border-[#D0ADFF] cursor-pointer"
+                            >
+                              Trust Chat
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLoadAiInsight(m)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D0ADFF]/35 bg-[#31154D] px-3 py-1.5 text-xs font-semibold text-[#FFF7F3] hover:bg-[#3F1C63] cursor-pointer"
+                            >
+                              <Wand2 className="h-3.5 w-3.5 text-[#D0ADFF]" />
+                              AI Insights
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleTrustChange(m.userBId, 4)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#2E8B6A]/50 bg-[#113D2E]/50 px-2.5 py-1.5 text-[11px] text-[#FFF7F3] cursor-pointer"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Tier 04
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleShareText(
+                                  m.id,
+                                  `We scored ${m.overallScore}% on MyMatch (Fashion ${m.fashionScore}%, Lifestyle ${m.lifestyleScore}%)!`
+                                )
+                              }
+                              className="rounded-lg border border-[#D0ADFF]/20 bg-[#160928]/80 p-1.5 text-[#FFF7F3]/80 hover:text-[#FFF7F3] cursor-pointer"
+                              title="Share Match Card"
+                            >
+                              {copiedShareId === m.id ? (
+                                <Check className="h-3.5 w-3.5 text-[#6EE7B7]" />
+                              ) : (
+                                <Share2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {insight && (
+                          <div className="recessed-well rounded-xl border border-[#D0ADFF]/20 p-3.5 space-y-2 animate-welcome-rise">
+                            <div className="flex items-center justify-between text-[10px] font-mono text-[#D0ADFF]">
+                              <span>AI SYNERGY INSIGHT</span>
+                              <span>{insight.provider}</span>
+                            </div>
+                            <p className="text-xs text-[#FFF7F3]/90 leading-relaxed">
+                              {insight.synergySummary}
+                            </p>
+                            <p className="text-xs text-[#F3D9B1]/90 italic">{insight.outfitVibe}</p>
+                            <div className="space-y-1.5 pt-1">
+                              <p className="text-[10px] font-mono uppercase text-[#D0ADFF]/80">
+                                Click an AI Icebreaker to open in Trust Chat:
+                              </p>
+                              {insight.icebreakers.map((ice) => (
+                                <button
+                                  key={ice}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedMatchId(m.id);
+                                    setChatText(ice);
+                                    setTab("chat");
+                                  }}
+                                  className="block w-full text-left rounded-lg border border-[#D0ADFF]/15 bg-[#160928]/80 px-2.5 py-1.5 text-xs text-[#FFF7F3]/85 hover:border-[#D0ADFF]/50 cursor-pointer"
+                                >
+                                  “{ice}”
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 

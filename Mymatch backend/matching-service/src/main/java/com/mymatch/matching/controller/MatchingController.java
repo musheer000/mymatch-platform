@@ -5,6 +5,7 @@ import com.mymatch.matching.entity.MatchEntity;
 import com.mymatch.matching.entity.TrustRelationshipEntity;
 import com.mymatch.matching.repository.MatchRepository;
 import com.mymatch.matching.repository.TrustRelationshipRepository;
+import com.mymatch.matching.service.AiInsightService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +27,15 @@ public class MatchingController {
 
     private final MatchRepository matchRepository;
     private final TrustRelationshipRepository trustRepository;
+    private final AiInsightService aiInsightService;
 
-    public MatchingController(MatchRepository matchRepository, TrustRelationshipRepository trustRepository) {
+    public MatchingController(
+            MatchRepository matchRepository,
+            TrustRelationshipRepository trustRepository,
+            AiInsightService aiInsightService) {
         this.matchRepository = matchRepository;
         this.trustRepository = trustRepository;
+        this.aiInsightService = aiInsightService;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = false)
@@ -47,6 +53,27 @@ public class MatchingController {
     public record TrustLevelRequest(
             @NotNull @Min(1) @Max(4) Integer trustLevel
     ) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    public record AiInsightRequest(
+            @Min(0) @Max(100) double overallScore,
+            @Min(0) @Max(100) double fashionScore,
+            @Min(0) @Max(100) double lifestyleScore,
+            List<String> sharedStyles,
+            List<String> sharedLifestyle
+    ) {}
+
+    @PostMapping("/matches/ai-insight")
+    public ResponseEntity<AiInsightService.AiInsightResponse> generateAiInsight(
+            @Valid @RequestBody AiInsightRequest req) {
+        return ResponseEntity.ok(aiInsightService.generateInsight(
+                req.overallScore(),
+                req.fashionScore(),
+                req.lifestyleScore(),
+                req.sharedStyles() != null ? req.sharedStyles() : List.of(),
+                req.sharedLifestyle() != null ? req.sharedLifestyle() : List.of()
+        ));
+    }
 
     @PostMapping("/matches/score")
     public ResponseEntity<MatchEntity> computeAndSaveMatch(

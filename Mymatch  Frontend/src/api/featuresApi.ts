@@ -16,6 +16,13 @@ export interface MatchScoreItem {
   status: string;
 }
 
+export interface AiMatchInsight {
+  provider: string;
+  synergySummary: string;
+  outfitVibe: string;
+  icebreakers: string[];
+}
+
 export interface ChatMessageItem {
   id: string;
   matchId: string;
@@ -24,12 +31,14 @@ export interface ChatMessageItem {
   createdAt: string;
 }
 
-export type MediaType = "POST" | "REEL";
+export type PinType = "IMAGE" | "VIDEO";
 
-export interface PostReelItem {
+export interface LifestylePinItem {
   id: string;
   authorId: string;
-  mediaType: MediaType;
+  pinType: PinType;
+  boardTheme: string;
+  boardCategory: string;
   mediaObjectKey: string;
   caption?: string;
   minTrustLevel: number;
@@ -88,20 +97,33 @@ export const featuresApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getAiMatchInsight: (payload: {
+    overallScore: number;
+    fashionScore: number;
+    lifestyleScore: number;
+    sharedStyles: string[];
+    sharedLifestyle: string[];
+  }) =>
+    apiJson<AiMatchInsight>("/api/v1/matches/ai-insight", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   getMessages: (matchId: string) => apiJson<ChatMessageItem[]>(`/api/v1/chat/${matchId}`),
   sendMessage: (matchId: string, body: string) =>
     apiJson<ChatMessageItem>(`/api/v1/chat/${matchId}`, {
       method: "POST",
       body: JSON.stringify({ body }),
     }),
-  getFeed: (trustTier = 4) => apiJson<PostReelItem[]>(`/api/v1/posts?trustTier=${trustTier}`),
-  createPostOrReel: (payload: {
-    mediaType: MediaType;
+  getBoardPins: (trustTier = 4) => apiJson<LifestylePinItem[]>(`/api/v1/pins?trustTier=${trustTier}`),
+  createPin: (payload: {
+    pinType: PinType;
+    boardTheme: string;
+    boardCategory: string;
     mediaObjectKey: string;
     caption?: string;
     minTrustLevel: number;
   }) =>
-    apiJson<PostReelItem>(payload.mediaType === "REEL" ? "/api/v1/reels" : "/api/v1/posts", {
+    apiJson<LifestylePinItem>("/api/v1/pins", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

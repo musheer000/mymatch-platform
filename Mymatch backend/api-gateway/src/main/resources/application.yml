@@ -55,11 +55,11 @@ spring:
                 redis-rate-limiter.burstCapacity: 10
                 key-resolver: "#{@ipKeyResolver}"
 
-        # 2. User Profile & Trust Ladder Service
+        # 2. User Profile Service
         - id: user-profile-service
           uri: ${USER_PROFILE_SERVICE_URL:http://localhost:8082}
           predicates:
-            - Path=/api/v1/users/**,/api/v1/trust/**
+            - Path=/api/v1/users/**
           filters:
             - name: RequestRateLimiter
               args:
@@ -67,11 +67,11 @@ spring:
                 redis-rate-limiter.burstCapacity: 100
                 key-resolver: "#{@ipKeyResolver}"
 
-        # 3. Social Media Service (Posts, Reels, Daily Stories, Daily Plan & Outfit Log)
+        # 3. Social Media Service (Pinterest-Style Lifestyle Pins, Daily Stories, Daily Routine & Outfit Log)
         - id: social-media-service
           uri: ${SOCIAL_MEDIA_SERVICE_URL:http://localhost:8083}
           predicates:
-            - Path=/api/v1/posts/**,/api/v1/reels/**,/api/v1/stories/**,/api/v1/daily-plan/**
+            - Path=/api/v1/pins/**,/api/v1/stories/**,/api/v1/daily-plan/**
           filters:
             - name: RequestRateLimiter
               args:
@@ -79,11 +79,11 @@ spring:
                 redis-rate-limiter.burstCapacity: 120
                 key-resolver: "#{@ipKeyResolver}"
 
-        # 4. Matching Service (Deterministic Fashion & Body-Based Matching - No AI)
+        # 4. Matching Service (Compatibility Scoring, AI Insights & Trust Ladder)
         - id: matching-service
           uri: ${MATCHING_SERVICE_URL:http://localhost:8084}
           predicates:
-            - Path=/api/v1/matches/**
+            - Path=/api/v1/matches/**,/api/v1/trust/**
           filters:
             - name: RequestRateLimiter
               args:

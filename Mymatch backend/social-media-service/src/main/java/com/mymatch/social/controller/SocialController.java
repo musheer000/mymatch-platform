@@ -3,10 +3,10 @@ package com.mymatch.social.controller;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.mymatch.social.entity.DailyPlanEntity;
 import com.mymatch.social.entity.DailyStoryEntity;
-import com.mymatch.social.entity.PostReelEntity;
+import com.mymatch.social.entity.LifestylePinEntity;
 import com.mymatch.social.repository.DailyPlanRepository;
 import com.mymatch.social.repository.DailyStoryRepository;
-import com.mymatch.social.repository.PostReelRepository;
+import com.mymatch.social.repository.LifestylePinRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -24,15 +24,15 @@ import java.util.List;
 public class SocialController {
 
     private final DailyPlanRepository planRepository;
-    private final PostReelRepository postReelRepository;
+    private final LifestylePinRepository pinRepository;
     private final DailyStoryRepository storyRepository;
 
     public SocialController(
             DailyPlanRepository planRepository,
-            PostReelRepository postReelRepository,
+            LifestylePinRepository pinRepository,
             DailyStoryRepository storyRepository) {
         this.planRepository = planRepository;
-        this.postReelRepository = postReelRepository;
+        this.pinRepository = pinRepository;
         this.storyRepository = storyRepository;
     }
 
@@ -45,8 +45,10 @@ public class SocialController {
     ) {}
 
     @JsonIgnoreProperties(ignoreUnknown = false)
-    public record CreatePostRequest(
-            @NotNull PostReelEntity.MediaType mediaType,
+    public record CreatePinRequest(
+            @NotNull LifestylePinEntity.PinType pinType,
+            @Size(max = 32) String boardTheme,
+            @Size(max = 48) String boardCategory,
             @NotBlank @Size(max = 255) String mediaObjectKey,
             @Size(max = 1000) String caption,
             @Min(1) @Max(4) Integer minTrustLevel
@@ -80,25 +82,34 @@ public class SocialController {
         return ResponseEntity.ok(planRepository.findTop20ByAuthorIdOrderByPlanDateDesc(auth.getName()));
     }
 
-    @PostMapping({"/posts", "/reels"})
-    public ResponseEntity<PostReelEntity> createPostOrReel(
+    @PostMapping("/pins")
+    public ResponseEntity<LifestylePinEntity> createPin(
             Authentication auth,
-            @Valid @RequestBody CreatePostRequest request) {
-        PostReelEntity entity = new PostReelEntity();
-        entity.setAuthorId(auth.getName());
-        entity.setMediaType(request.mediaType());
-        entity.setMediaObjectKey(request.mediaObjectKey());
-        entity.setCaption(request.caption());
-        entity.setMinTrustLevel(request.minTrustLevel() != null ? request.minTrustLevel() : 1);
-        return ResponseEntity.status(HttpStatus.CREATED).body(postReelRepository.save(entity));
+            @Valid @RequestBody CreatePinRequest request) {
+        LifestylePinEntity pin = new LifestylePinEntity();
+        pin.setAuthorId(auth.getName());
+        pin.setPinType(request.pinType());
+        pin.setBoardTheme(request.boardTheme() != null && !request.boardTheme().isBlank()
+                ? request.boardTheme().trim().toLowerCase() : "plum");
+        pin.setBoardCategory(request.boardCategory() != null && !request.boardCategory().isBlank()
+                ? request.boardCategory().trim() : "Lifestyle");
+        pin.setMediaObjectKey(request.mediaObjectKey().trim());
+        pin.setCaption(request.caption());
+        pin.setMinTrustLevel(request.minTrustLevel() != null ? request.minTrustLevel() : 1);
+        return ResponseEntity.status(HttpStatus.CREATED).body(pinRepository.save(pin));
     }
 
-    @GetMapping({"/posts", "/reels"})
-    public ResponseEntity<List<PostReelEntity>> feed(
-            @RequestParam(defaultValue = "1") @Min(1) @Max(4) int trustTier) {
+    @GetMapping("/pins")
+    public ResponseEntity<List<LifestylePinEntity>> boardPins(
+            @RequestParam(defaultValue = "4") @Min(1) @Max(4) int trustTier) {
         return ResponseEntity.ok(
-                postReelRepository.findTop30ByMinTrustLevelLessThanEqualOrderByCreatedAtDesc(trustTier)
+                pinRepository.findTop30ByMinTrustLevelLessThanEqualOrderByCreatedAtDesc(trustTier)
         );
+    }
+
+    @GetMapping("/pins/me")
+    public ResponseEntity<List<LifestylePinEntity>> myPins(Authentication auth) {
+        return ResponseEntity.ok(pinRepository.findTop30ByAuthorIdOrderByCreatedAtDesc(auth.getName()));
     }
 
     @PostMapping("/stories")

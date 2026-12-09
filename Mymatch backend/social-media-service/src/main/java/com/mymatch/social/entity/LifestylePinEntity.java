@@ -5,10 +5,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "posts_and_reels")
-public class PostReelEntity {
+@Table(name = "lifestyle_pins")
+public class LifestylePinEntity {
 
-    public enum MediaType { POST, REEL }
+    public enum PinType { IMAGE, VIDEO }
 
     @Id
     @Column(length = 36, columnDefinition = "CHAR(36)", nullable = false, updatable = false)
@@ -18,8 +18,14 @@ public class PostReelEntity {
     private String authorId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "media_type", columnDefinition = "ENUM('POST', 'REEL')", nullable = false)
-    private MediaType mediaType = MediaType.POST;
+    @Column(name = "pin_type", columnDefinition = "ENUM('IMAGE', 'VIDEO')", nullable = false)
+    private PinType pinType = PinType.IMAGE;
+
+    @Column(name = "board_theme", length = 32, nullable = false)
+    private String boardTheme = "plum";
+
+    @Column(name = "board_category", length = 48, nullable = false)
+    private String boardCategory = "Lifestyle";
 
     @Column(name = "media_object_key", length = 255, nullable = false)
     private String mediaObjectKey;
@@ -36,14 +42,20 @@ public class PostReelEntity {
     @PrePersist
     void prePersist() {
         if (id == null) id = UUID.randomUUID().toString();
+        if (boardTheme == null || boardTheme.isBlank()) boardTheme = "plum";
+        if (boardCategory == null || boardCategory.isBlank()) boardCategory = "Lifestyle";
         createdAt = Instant.now();
     }
 
     public String getId() { return id; }
     public String getAuthorId() { return authorId; }
     public void setAuthorId(String authorId) { this.authorId = authorId; }
-    public MediaType getMediaType() { return mediaType; }
-    public void setMediaType(MediaType mediaType) { this.mediaType = mediaType; }
+    public PinType getPinType() { return pinType; }
+    public void setPinType(PinType pinType) { this.pinType = pinType; }
+    public String getBoardTheme() { return boardTheme; }
+    public void setBoardTheme(String boardTheme) { this.boardTheme = boardTheme; }
+    public String getBoardCategory() { return boardCategory; }
+    public void setBoardCategory(String boardCategory) { this.boardCategory = boardCategory; }
     public String getMediaObjectKey() { return mediaObjectKey; }
     public void setMediaObjectKey(String mediaObjectKey) { this.mediaObjectKey = mediaObjectKey; }
     public String getCaption() { return caption; }
