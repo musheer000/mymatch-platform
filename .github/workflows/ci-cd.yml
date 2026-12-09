@@ -132,11 +132,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build Docker image
         run: |
-          docker build \
-            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
-            -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }} \
-            -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest \
-            "${{ matrix.service.context }}"
+          for i in 1 2 3; do
+            docker build \
+              --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+              -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }} \
+              -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest \
+              "${{ matrix.service.context }}" && break
+            echo "Docker build attempt $i failed, retrying in 10s..."
+            sleep 10
+            [ "$i" -eq 3 ] && exit 1
+          done
       - name: Run Trivy OS vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
@@ -158,8 +163,13 @@ jobs:
       - name: Push to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }}
-          docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest
+          for i in 1 2 3; do
+            docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }} && \
+            docker push ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest && break
+            echo "GHCR push attempt $i failed, retrying in 10s..."
+            sleep 10
+            [ "$i" -eq 3 ] && exit 1
+          done
 
   k8s-validate:
     name: Kubernetes Manifests Validation
