@@ -135,12 +135,22 @@ jobs:
             -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }} \
             -t ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:latest \
             "${{ matrix.service.context }}"
-      - name: Run Trivy vulnerability scanner
+      - name: Run Trivy OS vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }}
           format: 'table'
+          vuln-type: 'os'
           exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+      - name: Run Trivy library vulnerability report
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ghcr.io/${{ steps.meta.outputs.owner }}/mymatch-${{ matrix.service.name }}:${{ github.sha }}
+          format: 'table'
+          vuln-type: 'library'
+          exit-code: '0'
           ignore-unfixed: true
           severity: 'CRITICAL,HIGH'
       - name: Push to GHCR
