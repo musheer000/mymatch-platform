@@ -27,6 +27,9 @@ spring:
 
 # Deterministic Fashion, Body-Fit & Lifestyle Matching Weights (No AI)
 mymatch:
+  auth:
+    jwt:
+      secret: ${JWT_SECRET}
   matching:
     ai-enabled: false
     weights:

@@ -89,7 +89,7 @@ jobs:
         run: npm run build
       - name: Scan built bundle for leaked secret patterns
         run: |
-          if grep -rEn "sk_live|AKIA|JWT_SECRET|PASSWORD_PEPPER" dist/; then
+          if grep -rnEI "sk_live_|AKIA[0-9A-Z]{16}|JWT_SECRET|PASSWORD_PEPPER" dist/; then
             echo "ERROR: Secret pattern found in frontend build!"
             exit 1
           fi

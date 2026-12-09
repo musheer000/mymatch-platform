@@ -5,6 +5,7 @@ import { FullProfileData, IdentityType, profileApi, SavedWelcomeProfile } from "
 import AmbientMatchDiagrams from "../components/AmbientMatchDiagrams";
 import CountryFlag from "../components/CountryFlag";
 import CountryLandmarkBackdrop from "../components/CountryLandmarkBackdrop";
+import LifestyleWorkspace from "../components/LifestyleWorkspace";
 import MatchStoryViewer from "../components/MatchStoryViewer";
 import StoryProfileForm from "../components/StoryProfileForm";
 import { COUNTRIES, CountryInfo } from "../data/countries";
@@ -21,7 +22,7 @@ type IdentityOption = {
   emoji: string;
 };
 
-type DashboardView = "card" | "form" | "preview";
+type DashboardView = "card" | "form" | "preview" | "hub";
 
 const IDENTITY_OPTIONS: IdentityOption[] = [
   { id: "MALE", label: "Male", emoji: "👨" },
@@ -285,6 +286,8 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
           onEdit={() => setView("form")}
           onBack={() => setView("card")}
         />
+      ) : view === "hub" ? (
+        <LifestyleWorkspace onBack={() => setView("card")} />
       ) : (
         /* Step 2: Two Separate Animated Cards Side-by-Side (Welcome Card + Trust Ladder) */
         <div className="relative z-10 w-full max-w-[1140px] 3xl:max-w-[1320px] grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
@@ -383,6 +386,14 @@ export default function DashboardPage({ user, onLoggedOut }: DashboardPageProps)
                     Preview As Match
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setView("hub")}
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#D0ADFF]/35 bg-[#210D35]/80 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#D0ADFF] hover:bg-[#31154D] transition cursor-pointer"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Lifestyle Hub
+                </button>
               </div>
             </div>
 
