@@ -16,8 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/v1/users/profile")
@@ -25,8 +23,8 @@ public class ProfileController {
 
     private static final String[] SPECIALS = {"@", "#", "&", "*", "$", "%", "!"};
     private static final String[] EMBLEMS = {"💎", "✨", "🌿", "🔥", "🌙", "🦋", "⚡", "👑"};
-    private static final Pattern SAFE_IMAGE_DATA_URI =
-            Pattern.compile("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$");
+    private static final java.util.regex.Pattern SAFE_IMAGE_DATA_URI =
+            java.util.regex.Pattern.compile("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$");
 
     private final UserProfileRepository repository;
     private final ObjectMapper objectMapper;
